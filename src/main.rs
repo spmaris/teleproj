@@ -1,12 +1,16 @@
 mod cli;
 mod config;
 mod matching;
+mod picker;
 mod shell;
 
 use clap::Parser;
 use cli::{Args, Command};
 use config::{Project, get_projects, load_config, save_config, validate_name};
-use matching::{find_and_print_path, print_completion_names, resolve_error_message, resolve_exact};
+use matching::{
+    find_and_print_path, pick_and_jump, print_completion_names, resolve_error_message,
+    resolve_exact,
+};
 use shell::{init_script, missing_shell_message};
 use std::fs;
 use std::io::{self, Write};
@@ -201,7 +205,7 @@ fn main() {
         return;
     }
 
-    println!("Use --help for usage information");
+    pick_and_jump();
 }
 
 #[cfg(test)]

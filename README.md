@@ -16,6 +16,7 @@ It works by maintaining a simple config file (`~/.teleproj.toml`) with your proj
 * 📋 List all saved projects (`--list`)
 * 🔍 Fuzzy matching for project names
 * 📈 Picks the project you use most when a name matches several (frecency)
+* 🗂️ Interactive picker: `tp` on its own lists your projects (uses fzf if installed)
 * ⇥ Tab completion of project names in bash and zsh
 
 ---
@@ -171,8 +172,27 @@ tp api
 ```
 
 Only jumps through `tp` count as visits; running `teleproj <project>` in a script doesn't.
-If the top matches are equally good and equally used, teleproj lists them and asks for an
-index instead.
+If the top matches are equally good and equally used, teleproj opens the picker with them.
+
+### Picker
+
+Run `tp` with no argument to pick a project from a list, most used first:
+
+```sh
+tp
+# tp>
+#   Jump to a project
+# ▌ 4: blog-app  (/home/user/Projects/blog-app)
+#   1: todo-cli  (/home/user/Projects/todo-cli)
+```
+
+If [fzf](https://github.com/junegunn/fzf) is installed, the picker uses it, so you can type to
+filter. Without fzf, teleproj prints a numbered list and asks for an index. Set
+`TELEPROJ_NO_FZF=1` to use the numbered list even when fzf is installed. Esc, Ctrl-C or an
+empty answer cancels without moving.
+
+The picker only opens in a terminal. In scripts (no terminal on stdin), `teleproj` with no
+argument prints a hint and an ambiguous name is an error, as before.
 
 Jump into a folder inside a project:
 

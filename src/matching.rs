@@ -1,6 +1,7 @@
 use crate::config::{
     Project, get_config_path, get_project_name, get_projects, now, read_config, record_visit,
 };
+use crate::picker::{can_prompt, pick};
 use crate::shell::{in_wrapper, print_jump};
 use std::path::{Path, PathBuf};
 
@@ -275,6 +276,35 @@ fn choose(ranked: &[Candidate]) -> Choice {
     }
 }
 
+/// The projects `tp` with no argument offers: every existing one, most
+/// used first, then in --list order.
+fn picker_choices(projects: &[Project], exists: impl Fn(&Project) -> bool, now: u64) -> Vec<usize> {
+    let mut choices: Vec<usize> = (0..projects.len())
+        .filter(|&i| exists(&projects[i]))
+        .collect();
+    choices.sort_by_key(|&i| std::cmp::Reverse(frecency(&projects[i], now)));
+    choices
+}
+
+/// `tp` with no argument: pick a project from a list and jump to it.
+/// Without a terminal to ask on, prints a hint instead.
+pub fn pick_and_jump() {
+    if !can_prompt() {
+        println!("Use --help for usage information");
+        return;
+    }
+    let projects = get_projects();
+    let choices = picker_choices(&projects, Project::exists, now());
+    if choices.is_empty() {
+        eprintln!("No projects to jump to yet. Use --add to add some!");
+        std::process::exit(1);
+    }
+    match pick(&projects, &choices, "Jump to a project") {
+        Some(index) => jump(&projects[index].path, None),
+        None => std::process::exit(1),
+    }
+}
+
 /// Jumps to the project `query` picks (index, custom name, or fuzzy match),
 /// or to `subfolder` inside it.
 pub fn find_and_print_path(query: &str, subfolder: Option<&str>) {
@@ -311,6 +341,14 @@ pub fn find_and_print_path(query: &str, subfolder: Option<&str>) {
             std::process::exit(1);
         }
         Choice::Jump(index) => jump(&projects[index].path, subfolder),
+        Choice::Tie if can_prompt() => {
+            let choices: Vec<usize> = ranked.iter().map(|c| c.index).collect();
+            let header = format!("Several projects match '{}'", query);
+            match pick(&projects, &choices, &header) {
+                Some(index) => jump(&projects[index].path, subfolder),
+                None => std::process::exit(1),
+            }
+        }
         Choice::Tie => {
             eprintln!("Multiple projects match '{}'. Please choose:", query);
             for (i, candidate) in ranked.iter().take(5).enumerate() {
@@ -596,5 +634,18 @@ mod tests {
         let ranked = rank_matches(&projects, "api", |p| !p.path.starts_with("/gone"), NOW);
         assert_eq!(ranked.len(), 1);
         assert_eq!(ranked[0].index, 1);
+    }
+
+    #[test]
+    fn picker_choices_are_most_used_first_without_missing_projects() {
+        let projects = vec![
+            project("/a/blog", None),
+            visited("/a/todo", 1, 10),
+            visited("/gone/old", 9, 10),
+            visited("/a/api", 4, 10),
+            project("/a/notes", None),
+        ];
+        let choices = picker_choices(&projects, |p| !p.path.starts_with("/gone"), NOW);
+        assert_eq!(choices, vec![3, 1, 0, 4]);
     }
 }
